@@ -219,7 +219,7 @@ namespace BoletoNetCore
                 urlCallback = $"https://ailos-boleto-token.zionerp.com.br/{Subdomain ?? ""}",
                 ailosApiKeyDeveloper = Homologacao ? "1f823198-096c-03d2-e063-0a29143552f3" : "1f035782-dabf-066c-e063-0a29357c870d",
                 // ailosApiKeyDeveloper = "ALGfSiV_1g4iXT6s33fUkXIfA6Ia",
-                state = Id.ToString()
+                state = AilosEstadoCallback.Novo(Id.ToString()) // nonce de uso único; ver AilosEstadoCallback
             };
 
             request.Content = new StringContent(Newtonsoft.Json.JsonConvert.SerializeObject(requestBody), Encoding.UTF8, "application/json");
