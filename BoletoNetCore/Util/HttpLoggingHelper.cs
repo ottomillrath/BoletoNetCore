@@ -13,6 +13,22 @@ namespace BoletoNetCore
     public static class HttpLoggingHelper
     {
         /// <summary>
+        /// Valor que vai no log no lugar de um header com credencial. O log segue para o service_log
+        /// (Kafka): o Authorization do banco (Bearer, Basic, token fixo do PagBank) não pode ir junto.
+        /// </summary>
+        public const string ValorMascarado = "***";
+
+        private static readonly string[] PartesDeHeaderSensivel = { "authorization", "secret", "token", "api-key", "apikey", "password", "cookie" };
+
+        public static bool HeaderSensivel(string nome)
+        {
+            string n = (nome ?? "").ToLowerInvariant();
+            return PartesDeHeaderSensivel.Any(p => n.Contains(p));
+        }
+
+        public static string MascararSeSensivel(string nome, string valor) => HeaderSensivel(nome) ? ValorMascarado : valor;
+
+        /// <summary>
         /// Cria um HttpLogData a partir de HttpRequestMessage e HttpResponseMessage
         /// </summary>
         public static async Task<HttpLogData> CreateLogDataAsync(
@@ -58,7 +74,7 @@ namespace BoletoNetCore
             var requestHeaders = new Dictionary<string, string>();
             foreach (var header in request.Headers)
             {
-                requestHeaders[header.Key] = string.Join(", ", header.Value);
+                requestHeaders[header.Key] = MascararSeSensivel(header.Key, string.Join(", ", header.Value));
             }
             if (request.Content != null && request.Content.Headers != null)
             {
@@ -71,7 +87,7 @@ namespace BoletoNetCore
             var responseHeaders = new Dictionary<string, string>();
             foreach (var header in response.Headers)
             {
-                responseHeaders[header.Key] = string.Join(", ", header.Value);
+                responseHeaders[header.Key] = MascararSeSensivel(header.Key, string.Join(", ", header.Value));
             }
             if (response.Content != null && response.Content.Headers != null)
             {
