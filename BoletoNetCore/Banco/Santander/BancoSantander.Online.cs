@@ -40,7 +40,7 @@ namespace BoletoNetCore
             : "https://trust-open.api.santander.com.br/auth/oauth/v2/token";
 
         private string Ambiente => Homologacao ? "TESTE" : "PRODUCAO";
-        private string CacheKey => $"Santander_{Id ?? ChaveApi}";
+        private string CacheKey => TokenCache.ChaveDaConta(this, "Santander");
 
         private static readonly TokenCache _tokenCache = new();
         private static readonly System.Text.Json.JsonSerializerOptions _jsonOptions = new()

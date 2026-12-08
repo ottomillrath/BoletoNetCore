@@ -106,7 +106,7 @@ namespace BoletoNetCore
 
             using (TokenCache tokenCache = new())
             {
-                this.Token = tokenCache.GetToken(this.Id);
+                this.Token = tokenCache.GetToken(TokenCache.ChaveDaConta(this, "BB"));
             }
 
             if (!string.IsNullOrEmpty(this.Token))
@@ -139,7 +139,7 @@ namespace BoletoNetCore
             using (TokenCache tokenCache = new())
             {
                 var expire = DateTime.Now.AddSeconds(token.ExpiresIn);
-                tokenCache.AddOrUpdateToken(this.Id, this.Token, expire);
+                tokenCache.AddOrUpdateToken(TokenCache.ChaveDaConta(this, "BB"), this.Token, expire);
             }
 
             return this.Token;

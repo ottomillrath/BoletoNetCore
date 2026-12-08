@@ -38,14 +38,21 @@ namespace BoletoNetCore
         }
 
         private InterSdk _sdk;
+        private string _sdkConta;
+        /// <summary>
+        /// SDK com as credenciais e o certificado da conta; refeito se a conta mudar (com a instância do
+        /// banco compartilhada, o SDK da primeira empresa servia todas).
+        /// </summary>
         public InterSdk Sdk
         {
             get
             {
-                if (_sdk != null)
+                string conta = TokenCache.ChaveDaConta(this, "Inter");
+                if (_sdk != null && _sdkConta == conta)
                 {
                     return _sdk;
                 }
+                _sdkConta = conta;
                 _sdk = new InterSdk(_environment.GetLabel(), ChaveApi, SecretApi, Certificado, CertificadoSenha);
                 _sdk.SetDebug(true);
                 return _sdk;

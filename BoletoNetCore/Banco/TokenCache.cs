@@ -17,6 +17,31 @@ namespace BoletoNetCore
             if (_tokenCache == null) _tokenCache = new ConcurrentDictionary<string, TokenInfo>();
         }
 
+        /// <summary>
+        /// Chave de cache de token de uma conta: o id da conta no banco mais uma impressão digital
+        /// (SHA-256) das credenciais. Um processo atende várias empresas com o mesmo banco, e o id
+        /// sozinho pode repetir (vem sem subdomínio em algumas chamadas); com a impressão digital, conta
+        /// com outra credencial nunca recebe o token de outra. O segredo não fica na chave em claro.
+        /// </summary>
+        public static string ChaveDaConta(IBancoOnlineRest banco, string prefixo)
+        {
+            using var sha = System.Security.Cryptography.SHA256.Create();
+            void Somar(byte[] bytes)
+            {
+                byte[] tamanho = BitConverter.GetBytes(bytes.Length);
+                sha.TransformBlock(tamanho, 0, tamanho.Length, null, 0);
+                sha.TransformBlock(bytes, 0, bytes.Length, null, 0);
+            }
+            Somar(System.Text.Encoding.UTF8.GetBytes(banco.Homologacao ? "H" : "P"));
+            Somar(System.Text.Encoding.UTF8.GetBytes(banco.ChaveApi ?? ""));
+            Somar(System.Text.Encoding.UTF8.GetBytes(banco.SecretApi ?? ""));
+            Somar(banco.Certificado ?? Array.Empty<byte>());
+            Somar(System.Text.Encoding.UTF8.GetBytes(banco.CertificadoSenha ?? ""));
+            Somar(banco.PrivateKey ?? Array.Empty<byte>());
+            sha.TransformFinalBlock(Array.Empty<byte>(), 0, 0);
+            return $"{prefixo}|{banco.Id}|{Convert.ToHexString(sha.Hash).Substring(0, 32)}";
+        }
+
         private class TokenInfo
         {
             public string Token { get; set; }

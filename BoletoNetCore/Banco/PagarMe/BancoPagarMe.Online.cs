@@ -17,18 +17,24 @@ namespace BoletoNetCore
     {
         public Func<HttpLogData, Task>? HttpLoggingCallback { get; set; }
         private PagarmeApiSDKClient _client;
+        private string _clientSecretApi;
+        /// <summary>
+        /// Cliente do SDK com a chave secreta da conta. Só é reaproveitado enquanto a chave for a mesma: com
+        /// a instância do banco compartilhada, o cliente feito com a chave da primeira empresa servia todas.
+        /// </summary>
         private PagarmeApiSDKClient Client
         {
             get
             {
-                if (_client != null)
-                {
-                    return _client;
-                }
                 if (SecretApi == null)
                 {
                     throw BoletoNetCoreException.ChavePrivadaNaoInformada();
                 }
+                if (_client != null && _clientSecretApi == SecretApi)
+                {
+                    return _client;
+                }
+                _clientSecretApi = SecretApi;
                 _client = new PagarmeApiSDKClient.Builder()
                     .BasicAuthCredentials(new BasicAuthModel.Builder(SecretApi, "").Build())
                     .ServiceRefererName("")

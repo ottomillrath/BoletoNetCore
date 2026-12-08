@@ -8,28 +8,33 @@ namespace BoletoNetCore
 {
     public static class Banco
     {
-        private static readonly Dictionary<int, Lazy<IBanco>> Bancos = new Dictionary<int, Lazy<IBanco>>
+        /// <summary>
+        /// Uma instância nova por chamada. O banco guarda o beneficiário, as credenciais da API, o token e
+        /// clientes HTTP com o certificado da conta: uma instância compartilhada pelo processo (como era)
+        /// misturava contas de empresas diferentes que usam o mesmo banco ao mesmo tempo.
+        /// </summary>
+        private static readonly Dictionary<int, Func<IBanco>> Bancos = new Dictionary<int, Func<IBanco>>
         {
-            [001] = BancoBrasil.Instance,
-            [004] = BancoNordeste.Instance,
-            [033] = BancoSantander.Instance,
-            [041] = BancoBanrisul.Instance,
-            [077] = BancoInter.Instance,
-            [084] = BancoUniprimeNortePR.Instance,
-            [085] = BancoCecred.Instance,
-            [104] = BancoCaixa.Instance,
-            [133] = BancoCresol.Instance,
-            [198] = BancoPagarMe.Instance,
-            [237] = BancoBradesco.Instance,
-            [341] = BancoItau.Instance,
-            [422] = BancoSafra.Instance,
-            [462] = BancoStarkBank.Instance,
-            [748] = BancoSicredi.Instance,
-            [756] = BancoSicoob.Instance
+            [001] = () => new BancoBrasil(),
+            [004] = () => new BancoNordeste(),
+            [033] = () => new BancoSantander(),
+            [041] = () => new BancoBanrisul(),
+            [077] = () => new BancoInter(),
+            [084] = () => new BancoUniprimeNortePR(),
+            [085] = () => new BancoCecred(),
+            [104] = () => new BancoCaixa(),
+            [133] = () => new BancoCresol(),
+            [198] = () => new BancoPagarMe(),
+            [237] = () => new BancoBradesco(),
+            [341] = () => new BancoItau(),
+            [422] = () => new BancoSafra(),
+            [462] = () => new BancoStarkBank(),
+            [748] = () => new BancoSicredi(),
+            [756] = () => new BancoSicoob()
         };
 
         public static IBanco Instancia(int codigoBanco)
-            => (Bancos.ContainsKey(codigoBanco) ? Bancos[codigoBanco] : throw BoletoNetCoreException.BancoNaoImplementado(codigoBanco)).Value;
+            => (Bancos.TryGetValue(codigoBanco, out var criar) ? criar : throw BoletoNetCoreException.BancoNaoImplementado(codigoBanco))();
 
         public static IBanco Instancia(Bancos codigoBanco)
             => Instancia((int)codigoBanco);

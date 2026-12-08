@@ -32,7 +32,7 @@ namespace BoletoNetCore
         private string TokenUrl = "https://api.banrisul.com.br/auth/oauth/v2/token";
 
         private string Ambiente => Homologacao ? "T" : "P";
-        private string CacheKey => Id ?? ChaveApi;
+        private string CacheKey => TokenCache.ChaveDaConta(this, "Banrisul");
 
         private static readonly TokenCache _tokenCache = new();
         private static readonly HttpClient _httpClient = new();

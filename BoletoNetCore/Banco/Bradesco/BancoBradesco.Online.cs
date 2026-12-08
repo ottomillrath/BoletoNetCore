@@ -71,7 +71,7 @@ namespace BoletoNetCore
         {
             get
             {
-                return $"Bradesco_{this.Id}_access_token";
+                return TokenCache.ChaveDaConta(this, "Bradesco_access_token");
             }
         }
 
@@ -79,7 +79,7 @@ namespace BoletoNetCore
         {
             get
             {
-                return $"Bradesco_{this.Id}_jws_token";
+                return TokenCache.ChaveDaConta(this, "Bradesco_jws_token");
             }
         }
 

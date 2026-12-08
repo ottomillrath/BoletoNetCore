@@ -7,8 +7,6 @@ namespace BoletoNetCore
 {
     public abstract partial class BancoFebraban<T> where T : class, IBanco, new()
     {
-        internal static Lazy<IBanco> Instance { get; } = new Lazy<IBanco>(() => new T());
-
         public Beneficiario Beneficiario { get; set; }
         public int Codigo { get; protected set; }
         public string Nome { get; protected set; }
