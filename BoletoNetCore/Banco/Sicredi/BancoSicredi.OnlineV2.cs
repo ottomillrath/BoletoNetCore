@@ -143,7 +143,6 @@ namespace BoletoNetCore
             var rawResp = await response.Content.ReadAsStringAsync();
             var ret = JsonConvert.DeserializeObject<SicrediV2GerarTokenResponse>(rawResp);
             Token = ret.AccessToken;
-            Console.WriteLine($"Token gerado: {Token}");
             if (string.IsNullOrEmpty(Token))
                 throw BoletoNetCoreException.ErroAoRegistrarTituloOnline(new Exception("Token inválido ou não gerado. Verifique as credenciais e tente novamente."));
             return ret.AccessToken;

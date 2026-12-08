@@ -248,7 +248,6 @@ namespace BoletoNetCore
             await this.CheckHttpResponseError(response);
             var respString = await response.Content.ReadAsStringAsync();
             var ret = JsonConvert.DeserializeObject<AutenticacaoItauResponse>(respString);
-            Console.WriteLine(ret.AccessToken);
             Token = ret.AccessToken;
             return ret.AccessToken;
         }
