@@ -28,6 +28,76 @@ namespace BoletoNetCore
 
         public static string MascararSeSensivel(string nome, string valor) => HeaderSensivel(nome) ? ValorMascarado : valor;
 
+        private static readonly string[] PartesDeCampoSensivel =
+        {
+            "token", "secret", "password", "senha", "apikey", "api_key", "api-key", "assertion", "authorization", "private_key", "privatekey",
+        };
+
+        /// <summary>
+        /// Campo de corpo (JSON ou formulário) ou de query string que carrega credencial: client_secret e
+        /// client_assertion do pedido de token, access_token/refresh_token/id_token da resposta.
+        /// </summary>
+        public static bool CampoSensivel(string nome)
+        {
+            string n = (nome ?? "").ToLowerInvariant();
+            return PartesDeCampoSensivel.Any(p => n.Contains(p));
+        }
+
+        /// <summary>
+        /// Corpo para o log: JSON sai formatado com os campos sensíveis (em qualquer nível) trocados por
+        /// <see cref="ValorMascarado"/>; formulário (a=b&amp;c=d) também; outro texto sai como veio.
+        /// </summary>
+        public static string MascararCorpo(string corpo)
+        {
+            if (string.IsNullOrWhiteSpace(corpo))
+                return corpo ?? "";
+            string t = corpo.Trim();
+            if (t.StartsWith("{") || t.StartsWith("["))
+            {
+                try
+                {
+                    var json = Newtonsoft.Json.Linq.JToken.Parse(corpo);
+                    foreach (var prop in ((Newtonsoft.Json.Linq.JContainer)json).Descendants().OfType<Newtonsoft.Json.Linq.JProperty>().ToList())
+                        if (CampoSensivel(prop.Name))
+                            prop.Value = ValorMascarado;
+                    return json.ToString();
+                }
+                catch (Newtonsoft.Json.JsonException)
+                {
+                    return corpo;
+                }
+            }
+            if (!t.Contains("=") || t.Any(char.IsWhiteSpace))
+                return corpo;
+            return MascararFormulario(t);
+        }
+
+        private static string MascararFormulario(string pares) =>
+            string.Join("&", pares.Split('&').Select(par =>
+            {
+                int i = par.IndexOf('=');
+                if (i < 0)
+                    return par;
+                string nome;
+                try { nome = Uri.UnescapeDataString(par.Substring(0, i).Replace('+', ' ')); }
+                catch (UriFormatException) { nome = par.Substring(0, i); }
+                return CampoSensivel(nome) ? par.Substring(0, i + 1) + ValorMascarado : par;
+            }));
+
+        /// <summary>URL para o log, com os parâmetros sensíveis da query string mascarados.</summary>
+        public static string MascararUrl(string url)
+        {
+            if (string.IsNullOrEmpty(url))
+                return url ?? "";
+            int q = url.IndexOf('?');
+            if (q < 0)
+                return url;
+            int h = url.IndexOf('#', q);
+            string query = h < 0 ? url.Substring(q + 1) : url.Substring(q + 1, h - q - 1);
+            string resto = h < 0 ? "" : url.Substring(h);
+            return url.Substring(0, q + 1) + MascararFormulario(query) + resto;
+        }
+
         /// <summary>
         /// Cria um HttpLogData a partir de HttpRequestMessage e HttpResponseMessage
         /// </summary>
@@ -44,14 +114,11 @@ namespace BoletoNetCore
             {
                 try
                 {
-                    requestBody = await request.Content.ReadAsStringAsync();
-                    // Attempt to parse as JSON for validation/formatting (even though we just assign string)
-                    var json = Newtonsoft.Json.Linq.JToken.Parse(requestBody);
-                    requestBody = json.ToString();
+                    requestBody = MascararCorpo(await request.Content.ReadAsStringAsync());
                 }
                 catch
                 {
-                    // If parsing fails, keep the raw request body as is
+                    requestBody = "";
                 }
 
             }
@@ -61,13 +128,11 @@ namespace BoletoNetCore
             {
                 try
                 {
-                    responseBody = await response.Content.ReadAsStringAsync();
-                    var json = Newtonsoft.Json.Linq.JToken.Parse(responseBody);
-                    responseBody = json.ToString();
+                    responseBody = MascararCorpo(await response.Content.ReadAsStringAsync());
                 }
                 catch
                 {
-                    // If parsing fails, keep the raw response body as is
+                    responseBody = "";
                 }
             }
 
@@ -105,6 +170,7 @@ namespace BoletoNetCore
                 // A URL completa será construída pelo HttpClient usando BaseAddress
                 url = request.RequestUri.OriginalString;
             }
+            url = MascararUrl(url);
 
             return new HttpLogData
             {
