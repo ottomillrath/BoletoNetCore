@@ -175,7 +175,7 @@ namespace BoletoNetCore
                 await this.CheckHttpResponseError(response);
                 var respString = await response.Content.ReadAsStringAsync();
                 var ret = JsonConvert.DeserializeObject<AilosWso2Token>(respString);
-                Console.WriteLine($"Etapa1 OK: {ret.AccessToken}");
+                Console.WriteLine("Etapa1 OK: token do WSO2 recebido");
                 accessToken = ret.AccessToken;
 
                 using TokenCache tokenCache = new();
@@ -213,7 +213,7 @@ namespace BoletoNetCore
                 await this.CheckHttpResponseError(response);
                 tokenJwt = await response.Content.ReadAsStringAsync();
 
-                Console.WriteLine($"Etapa2 OK: {tokenJwt}");
+                Console.WriteLine("Etapa2 OK: JWT do cooperado gerado");
             }
             catch (Exception ex)
             {
@@ -255,7 +255,7 @@ namespace BoletoNetCore
             {
                 string url = $"{loginUrl}{System.Web.HttpUtility.UrlEncode(tokenJwt)}";
 
-                Console.WriteLine($"Etapa3: {url}");
+                Console.WriteLine($"Etapa3: {loginUrl}***"); // o id da URL é o JWT do cooperado
 
                 HttpClient client = new HttpClient();
 

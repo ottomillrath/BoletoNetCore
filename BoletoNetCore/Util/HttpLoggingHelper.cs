@@ -52,6 +52,9 @@ namespace BoletoNetCore
             if (string.IsNullOrWhiteSpace(corpo))
                 return corpo ?? "";
             string t = corpo.Trim();
+            // corpo que é só um JWT (o Ailos devolve o JWT do cooperado cru, com ou sem aspas)
+            if (PareceJwt(t.Trim('"')))
+                return ValorMascarado;
             if (t.StartsWith("{") || t.StartsWith("["))
             {
                 try
@@ -71,6 +74,11 @@ namespace BoletoNetCore
                 return corpo;
             return MascararFormulario(t);
         }
+
+        private static readonly System.Text.RegularExpressions.Regex Jwt =
+            new(@"^eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]*$", System.Text.RegularExpressions.RegexOptions.Compiled);
+
+        private static bool PareceJwt(string texto) => Jwt.IsMatch(texto);
 
         private static string MascararFormulario(string pares) =>
             string.Join("&", pares.Split('&').Select(par =>

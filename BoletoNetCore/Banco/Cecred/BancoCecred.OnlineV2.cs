@@ -277,7 +277,7 @@ namespace BoletoNetCore
             {
                 string url = $"{loginUrl}{System.Web.HttpUtility.UrlEncode(tokenJwt)}";
 
-                Console.WriteLine($"Etapa3: {url}");
+                Console.WriteLine($"Etapa3: {loginUrl}***"); // o id da URL é o JWT do cooperado
 
                 HttpClient client = new HttpClient();
 
@@ -314,7 +314,7 @@ namespace BoletoNetCore
                             Operacao = "LoginCooperado",
                             Request = new HttpRequestLogData
                             {
-                                Url = url,
+                                Url = $"{loginUrl}***",
                                 Method = "POST",
                                 Headers = new Dictionary<string, string>(),
                                 Body = $"Login.CodigoCooperativa=14&Login.CodigoConta={login[0]}&Login.Senha=***",
