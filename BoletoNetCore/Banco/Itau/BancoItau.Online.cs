@@ -35,7 +35,7 @@ public static class Helper
 namespace BoletoNetCore
 {
 
-    partial class BancoItau : IBancoOnlineRest
+    partial class BancoItau : IBancoOnlineRest, IConsultaRegistroOnline
     {
         public bool Homologacao { get; set; } = true;
         public byte[] PrivateKey { get; set; }
@@ -83,6 +83,33 @@ namespace BoletoNetCore
         public string AppKey { get; set; }
 
         public string Token { get; set; }
+
+        /// <summary>
+        /// Reconciliação somente leitura (#1gaepaw0vd5): mesma consulta do ConsultarStatus pelo nosso número,
+        /// mas resposta HTTP de erro lança em vez de virar "Nenhum".
+        /// </summary>
+        public async Task<ConsultaRegistro> ConsultarRegistro(Boleto boleto)
+        {
+            var query = new Dictionary<string, string>()
+            {
+                ["id_beneficiario"] = boleto.Banco.Beneficiario.Codigo,
+                ["codigo_carteira"] = boleto.Carteira,
+                ["nosso_numero"] = boleto.NossoNumero,
+                ["page_size"] = "1",
+            };
+            var uri = QueryHelpers.AddQueryString("https://secure.api.cloud.itau.com.br/boletoscash/v2/boletos", query);
+            var request = new HttpRequestMessage(HttpMethod.Get, uri);
+            request.Headers.Add("Authorization", "Bearer " + Token);
+            request.Headers.Add("x-itau-apikey", ChaveApi);
+            request.Headers.Add("x-itau-correlationID", System.Guid.NewGuid().ToString());
+            request.Headers.Add("x-itau-flowID", flowID);
+            request.Headers.Add("Accept", "application/json");
+            var result = await this.SendWithLoggingAsync(this.httpClient, request, "ConsultarRegistro");
+            var corpo = await result.Content.ReadAsStringAsync();
+            if (!result.IsSuccessStatusCode)
+                throw new Exception(Util.HttpErroBanco.Mensagem(result.StatusCode, corpo));
+            return ConsultaRegistroLeitura.Itau(corpo);
+        }
 
         public async Task<StatusTituloOnline> ConsultarStatus(Boleto boleto)
         {

@@ -11,6 +11,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.IO.Compression;
+using System.Linq;
 using System.Net;
 using System.Net.Http;
 using System.Security.Cryptography.X509Certificates;
@@ -19,7 +20,7 @@ using System.Threading.Tasks;
 
 namespace BoletoNetCore
 {
-    internal sealed class BancoSicoobOnlineV3 : IBancoOnlineRest
+    internal sealed class BancoSicoobOnlineV3 : IBancoOnlineRest, IConsultaRegistroOnline
     {
         public bool Homologacao { get; set; } = true;
         public byte[] PrivateKey { get; set; }
@@ -64,6 +65,37 @@ namespace BoletoNetCore
         public uint VersaoApi { get; set; }
 
         public string AppKey { get; set; }
+
+        /// <summary>
+        /// Reconciliação somente leitura (#1gaepaw0vd5). No V3 o nosso número é dado pelo banco, então um título
+        /// que não gravou a resposta do registro só é achado pelo seuNumero (= id do título, ver RegistrarBoleto).
+        /// A API não filtra por seuNumero: lista os boletos do pagador com vencimento perto do título
+        /// (GET pagadores/{cpfCnpj}/boletos) e casa aqui. Resposta HTTP de erro lança, nunca vira "não existe".
+        /// </summary>
+        public async Task<ConsultaRegistro> ConsultarRegistro(Boleto boleto)
+        {
+            string cpfCnpj = new string((boleto.Pagador?.CPFCNPJ ?? "").Where(char.IsDigit).ToArray());
+            if (cpfCnpj.Length != 11 && cpfCnpj.Length != 14)
+                throw new Exception("título sem CPF/CNPJ do pagador para consultar no Sicoob");
+            var query = new Dictionary<string, string>()
+            {
+                ["numeroCliente"] = string.Format("{0}{1}", boleto.Banco.Beneficiario.Codigo, boleto.Banco.Beneficiario.CodigoDV),
+                ["dataInicio"] = boleto.DataVencimento.AddDays(-3).ToString("yyyy-MM-dd"),
+                ["dataFim"] = boleto.DataVencimento.AddDays(3).ToString("yyyy-MM-dd"),
+            };
+            var uri = QueryHelpers.AddQueryString($"pagadores/{cpfCnpj}/boletos", query);
+            var request = new HttpRequestMessage(HttpMethod.Get, uri);
+            request.Headers.Add("Authorization", "Bearer " + Token);
+            request.Headers.Add("client_id", ChaveApi);
+            request.Headers.Add("Accept", "application/json");
+            var result = await this.SendWithLoggingAsync(this.httpClient, request, "ConsultarRegistro");
+            if (result.StatusCode == HttpStatusCode.NoContent)
+                return new ConsultaRegistro { Situacao = SituacaoRegistro.NaoEncontrado, Detalhe = "204: nenhum boleto do pagador no período" };
+            var corpo = await result.Content.ReadAsStringAsync();
+            if (!result.IsSuccessStatusCode)
+                throw new Exception(Util.HttpErroBanco.Mensagem(result.StatusCode, corpo));
+            return ConsultaRegistroLeitura.SicoobV3PorPagador(corpo, boleto.Id);
+        }
 
         public async Task<StatusTituloOnline> ConsultarStatus(Boleto boleto)
         {

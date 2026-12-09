@@ -15,7 +15,7 @@ using Newtonsoft.Json.Converters;
 
 namespace BoletoNetCore
 {
-    partial class BancoSicoob : IBancoOnlineRest
+    partial class BancoSicoob : IBancoOnlineRest, IConsultaRegistroOnline
     {
         public Func<HttpLogData, Task>? HttpLoggingCallback { get; set; }
         #region props
@@ -145,6 +145,11 @@ namespace BoletoNetCore
         }
 
         public IBancoOnlineRest Cliente { get; set; }
+
+        public Task<ConsultaRegistro> ConsultarRegistro(Boleto boleto) =>
+            Cliente is IConsultaRegistroOnline c
+                ? c.ConsultarRegistro(boleto)
+                : throw new NotSupportedException($"consulta de reconciliação não implementada no Sicoob API v{m_versaoApi}");
 
         #endregion
 
