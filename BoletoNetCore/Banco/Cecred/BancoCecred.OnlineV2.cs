@@ -285,10 +285,10 @@ namespace BoletoNetCore
 
                 if (string.IsNullOrEmpty(operacao) || !operacao.Contains(":")) // essa é uma solução temporária, vamos criar uma tela para solicitar esses valores e salvar em uma config
                 {
-                    throw BoletoNetCoreException.ErroAoRegistrarTituloOnline(new Exception("Preencha a operação do boleto com o login e senha do cooperado no formato login:senha (somente números)"));
+                    throw BoletoNetCoreException.ErroAoRegistrarTituloOnline(new Exception("Preencha o usuário e a senha do cooperado na conta de boleto."));
                 }
 
-                var login = operacao.Split(":");
+                var login = operacao.Split(':', 2); // a senha pode ter ':' (#1gaepaw0x8r)
 
                 var formData = new FormUrlEncodedContent(new[]
                 {
