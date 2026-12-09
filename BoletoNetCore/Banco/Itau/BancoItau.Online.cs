@@ -416,19 +416,49 @@ namespace BoletoNetCore
             var response = await this.SendWithLoggingAsync(this.httpClient, request, "RegistrarBoleto");
             await this.CheckHttpResponseError(response);
             if (boleto.Banco.Beneficiario.ContaBancaria.PixHabilitado)
+                AplicarRespostaRegistro(boleto, await response.Content.ReadAsStringAsync());
+            return correlation;
+        }
+
+        /// <summary>
+        /// Lê da resposta do registro (já aceito pelo banco) o QR do Pix e os dados do boleto. Tudo opcional: o
+        /// Itaú pode responder sem dados_qrcode (Pix não configurado na conta do banco) e o registro continua
+        /// valendo — antes um NullReference aqui deixava um boleto registrado como "aguardando registro" para
+        /// sempre. Sem os dados do boleto ficam os calculados aqui (o nosso número é nosso no Itaú).
+        /// </summary>
+        public static void AplicarRespostaRegistro(Boleto boleto, string json)
+        {
+            ResponseCobrancaItauApi br = null;
+            try
             {
-                var br = JsonConvert.DeserializeObject<ResponseCobrancaItauApi>(await response.Content.ReadAsStringAsync());
-                boleto.PixQrCode = br.Data.DadosQrCode.Base64;
-                // boleto.PdfBase64 = br.PdfBoleto;
-                boleto.CodigoBarra.CodigoDeBarras = br.Data.DadoBoleto.DadosIndividuaisBoleto[0].CodigoBarras;
-                boleto.NossoNumero = br.Data.DadoBoleto.DadosIndividuaisBoleto[0].NumeroNossoNumero;
-                string ld = br.Data.DadoBoleto.DadosIndividuaisBoleto[0].NumeroLinhaDigitavel;
+                br = JsonConvert.DeserializeObject<ResponseCobrancaItauApi>(json ?? "");
+            }
+            catch (JsonException)
+            {
+                // resposta fora do formato: fica com o que foi calculado aqui
+            }
+
+            var qr = br?.Data?.DadosQrCode;
+            if (qr != null)
+            {
+                boleto.PixQrCode = qr.Base64;
+                boleto.PixEmv = qr.Emv;
+                boleto.PixTxId = qr.TxId;
+            }
+
+            var dados = br?.Data?.DadoBoleto?.DadosIndividuaisBoleto?.FirstOrDefault();
+            if (dados == null)
+                return;
+            if (!string.IsNullOrWhiteSpace(dados.CodigoBarras))
+                boleto.CodigoBarra.CodigoDeBarras = dados.CodigoBarras;
+            if (!string.IsNullOrWhiteSpace(dados.NumeroNossoNumero))
+                boleto.NossoNumero = dados.NumeroNossoNumero;
+            string ld = dados.NumeroLinhaDigitavel;
+            if (!string.IsNullOrWhiteSpace(ld) && ld.Length >= 31)
+            {
                 boleto.CodigoBarra.LinhaDigitavel = ld;
                 boleto.CodigoBarra.CampoLivre = $"{ld.Substring(4, 5)}{ld.Substring(10, 10)}{ld.Substring(21, 10)}";
-                boleto.PixEmv = br.Data.DadosQrCode.Emv;
-                boleto.PixTxId = br.Data.DadosQrCode.TxId;
             }
-            return correlation;
         }
 
         private async Task CheckHttpResponseError(HttpResponseMessage response)
