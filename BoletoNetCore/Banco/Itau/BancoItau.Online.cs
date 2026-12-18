@@ -138,19 +138,23 @@ namespace BoletoNetCore
             var ret = JsonConvert.DeserializeObject<JObject>(retString);
             try
             {
-                var status = (string)ret.SelectToken("$.data[0].dado_boleto.dados_individuais_boleto[0].situacao_geral_boleto");
-                switch (status)
+                var dado = ret.SelectToken("$.data[0]");
+                // "Baixada" pode ser liquidação (bolecode pago pelo Pix): ConsultaRegistroLeitura.SituacaoItau
+                // só devolve Baixado com motivo de baixa que não é liquidação (#1gaepaw23t1).
+                switch (dado == null ? SituacaoRegistro.Desconhecida : ConsultaRegistroLeitura.SituacaoItau(dado))
                 {
-                    case "Baixada":
+                    case SituacaoRegistro.Baixado:
                         return new() { Status = StatusBoleto.Baixado };
-                    case "Em Aberto":
+                    case SituacaoRegistro.Aberto:
                         return new() { Status = StatusBoleto.EmAberto };
-                    case "Paga":
+                    case SituacaoRegistro.Pago:
                         return new()
                         {
                             Status = StatusBoleto.Liquidado,
                             // Sem estes dados quem chama só consegue *informar* que o boleto foi pago:
                             // a liquidação do título e a baixa da conta a receber exigem valor e data.
+                            // Vale também para "Baixada" por liquidação (bolecode pago pelo Pix): com
+                            // pagamentos_cobranca liquida; sem ele só informa.
                             DadosLiquidacao = LerDadosLiquidacao(ret, boleto.ValorTitulo),
                         };
                     default:

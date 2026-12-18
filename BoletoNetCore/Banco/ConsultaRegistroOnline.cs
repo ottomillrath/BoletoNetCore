@@ -48,7 +48,7 @@ namespace BoletoNetCore
     {
         /// <summary>
         /// GET boletoscash/v2/boletos?nosso_numero=... do Itaú (o nosso número é nosso no Itaú):
-        /// data[] vazio = não existe; situacao_geral_boleto "Em Aberto" / "Paga" / "Baixada".
+        /// data[] vazio = não existe; situacao_geral_boleto "Em Aberto" / "Paga" / "Baixada" (ver <see cref="SituacaoItau"/>).
         /// </summary>
         public static ConsultaRegistro Itau(string json)
         {
@@ -60,19 +60,97 @@ namespace BoletoNetCore
 
             var individual = data[0].SelectToken("dado_boleto.dados_individuais_boleto[0]");
             string situacao = (string?)individual?["situacao_geral_boleto"] ?? "";
+            string motivo = MotivoBaixaItau(data[0]);
             return new ConsultaRegistro
             {
-                Situacao = situacao switch
-                {
-                    "Em Aberto" => SituacaoRegistro.Aberto,
-                    "Paga" => SituacaoRegistro.Pago,
-                    "Baixada" => SituacaoRegistro.Baixado,
-                    _ => SituacaoRegistro.Desconhecida,
-                },
+                Situacao = SituacaoItau(data[0]),
                 Encontrados = data.Count,
                 NossoNumeroBanco = (string?)individual?["numero_nosso_numero"] ?? "",
-                Detalhe = situacao,
+                Detalhe = motivo == "" ? situacao : $"{situacao} ({motivo})",
             };
+        }
+
+        /// <summary>
+        /// Situação de um boleto ($.data[i]) da consulta do Itaú (#1gaepaw23t1).
+        ///
+        /// "Baixada" não quer dizer baixa: o bolecode pago pelo Pix do QR sai do Itaú como "baixa por ter sido
+        /// liquidado" (o dinheiro entra como Pix, sem valor no boleto), e ler isso como baixa levava o título a
+        /// Baixado, que a francesinha não liquida mais (a linha BL do dia era consumida sem baixar a conta).
+        /// Por isso "Baixada" só é <see cref="SituacaoRegistro.Baixado"/> quando o banco dá um motivo que não é
+        /// liquidação; com pagamento ou motivo de liquidação é <see cref="SituacaoRegistro.Pago"/>; sem nada
+        /// que distinga, <see cref="SituacaoRegistro.Desconhecida"/>. Mesma regra do service_financial (Go).
+        ///
+        /// Os nomes vêm da documentação do boletoscash v2 e do fórum do ACBr (baixa.motivo_baixa = "BAIXA POR
+        /// TER SIDO LIQUIDADO"), não de uma resposta vista em produção: a leitura é tolerante de propósito.
+        /// </summary>
+        public static SituacaoRegistro SituacaoItau(JToken boleto)
+        {
+            string situacao = (string?)boleto.SelectToken("dado_boleto.dados_individuais_boleto[0].situacao_geral_boleto") ?? "";
+            switch (situacao)
+            {
+                case "Em Aberto":
+                    return SituacaoRegistro.Aberto;
+                case "Paga":
+                    return SituacaoRegistro.Pago;
+                case "Baixada":
+                    break;
+                default:
+                    return SituacaoRegistro.Desconhecida;
+            }
+
+            if (TemPagamentoItau(boleto))
+                return SituacaoRegistro.Pago;
+            bool temMotivo = false;
+            foreach (JToken baixa in boleto.SelectTokens("$..baixa"))
+            {
+                foreach (JValue valor in Valores(baixa))
+                {
+                    if (valor.Type == JTokenType.String && SemAcento((string?)valor ?? "").Contains("LIQUID"))
+                        return SituacaoRegistro.Pago;
+                    if (valor.Parent is JProperty p && p.Name.Contains("motivo", StringComparison.OrdinalIgnoreCase)
+                        && !string.IsNullOrWhiteSpace(valor.ToString()))
+                        temMotivo = true;
+                }
+            }
+            return temMotivo ? SituacaoRegistro.Baixado : SituacaoRegistro.Desconhecida;
+        }
+
+        /// <summary>Algum pagamento com valor em dado_boleto.pagamentos_cobranca.</summary>
+        private static bool TemPagamentoItau(JToken boleto)
+        {
+            foreach (JToken pagamento in boleto.SelectTokens("$..pagamentos_cobranca[*]"))
+            {
+                JToken? v = pagamento["valor_pago_total_cobranca"];
+                if (v != null && v.Type != JTokenType.Null
+                    && decimal.TryParse(v.ToString(), NumberStyles.Any, CultureInfo.InvariantCulture, out decimal d) && d > 0)
+                    return true;
+            }
+            return false;
+        }
+
+        /// <summary>Os textos do bloco de baixa (motivo), para o detalhe da reconciliação; vazio sem eles.</summary>
+        private static string MotivoBaixaItau(JToken boleto)
+        {
+            var textos = boleto.SelectTokens("$..baixa")
+                .SelectMany(Valores)
+                .Where(v => v.Parent is JProperty p && p.Name.Contains("motivo", StringComparison.OrdinalIgnoreCase))
+                .Select(v => v.ToString().Trim())
+                .Where(s => s != "")
+                .Distinct();
+            return string.Join("; ", textos);
+        }
+
+        private static IEnumerable<JValue> Valores(JToken t) =>
+            t is JContainer c ? c.DescendantsAndSelf().OfType<JValue>() : t is JValue v ? new[] { v } : Enumerable.Empty<JValue>();
+
+        private static string SemAcento(string s)
+        {
+            string decomposto = s.Normalize(System.Text.NormalizationForm.FormD);
+            var sb = new System.Text.StringBuilder(decomposto.Length);
+            foreach (char c in decomposto)
+                if (CharUnicodeInfo.GetUnicodeCategory(c) != UnicodeCategory.NonSpacingMark)
+                    sb.Append(c);
+            return sb.ToString().ToUpperInvariant();
         }
 
         /// <summary>
