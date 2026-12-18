@@ -43,6 +43,25 @@ namespace BoletoNetCore
         Task<ConsultaRegistro> ConsultarRegistro(Boleto boleto);
     }
 
+    /// <summary>Pagamento de uma cobrança Pix (o Pix pago do QR de um bolecode), da consulta da cobv.</summary>
+    public sealed class PagamentoPix
+    {
+        public decimal Valor { get; init; }
+        /// <summary>Momento do pagamento (horario da API Pix, com fuso).</summary>
+        public DateTimeOffset Horario { get; init; }
+        public string EndToEndId { get; init; } = "";
+    }
+
+    /// <summary>
+    /// Consulta da cobrança Pix com vencimento (GET cobv/{txid}, padrão do Bacen) do QR de um bolecode, para
+    /// liquidar o título que o banco diz pago pelo Pix sem trazer o pagamento na consulta do boleto (#1gaepaw23t1).
+    /// null = a cobv não tem Pix pago; falha de HTTP ou resposta ilegível lança exceção.
+    /// </summary>
+    public interface IConsultaPagamentoPix
+    {
+        Task<PagamentoPix?> ConsultarPagamentoPix(string txid);
+    }
+
     /// <summary>Leitura das respostas das consultas (separada da chamada HTTP para poder testar).</summary>
     public static class ConsultaRegistroLeitura
     {
@@ -68,6 +87,31 @@ namespace BoletoNetCore
                 NossoNumeroBanco = (string?)individual?["numero_nosso_numero"] ?? "",
                 Detalhe = motivo == "" ? situacao : $"{situacao} ({motivo})",
             };
+        }
+
+        /// <summary>
+        /// Resposta do GET cobv/{txid} (formato do Bacen, #1gaepaw23t1): o primeiro item de pix[] com valor &gt; 0
+        /// e horario legível; null sem ele. status, devolucoes e valor.original são ignorados. Resposta sem JSON
+        /// lança.
+        /// </summary>
+        public static PagamentoPix? PixCobv(string json)
+        {
+            // horario fica texto, para ler o fuso como veio
+            JObject ret = JsonConvert.DeserializeObject<JObject>(json, new JsonSerializerSettings { DateParseHandling = DateParseHandling.None })
+                ?? throw new FormatException("resposta da cobv vazia");
+            if (ret["pix"] is not JArray pix)
+                return null;
+            foreach (JToken item in pix)
+            {
+                string valor = item["valor"]?.ToString() ?? "";
+                string horario = item["horario"]?.ToString() ?? "";
+                if (!decimal.TryParse(valor, NumberStyles.Number, CultureInfo.InvariantCulture, out decimal v) || v <= 0)
+                    continue;
+                if (!DateTimeOffset.TryParse(horario, CultureInfo.InvariantCulture, DateTimeStyles.None, out DateTimeOffset h))
+                    continue;
+                return new PagamentoPix { Valor = v, Horario = h, EndToEndId = item["endToEndId"]?.ToString() ?? "" };
+            }
+            return null;
         }
 
         /// <summary>

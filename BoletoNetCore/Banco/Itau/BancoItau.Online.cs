@@ -35,8 +35,13 @@ public static class Helper
 namespace BoletoNetCore
 {
 
-    partial class BancoItau : IBancoOnlineRest, IConsultaRegistroOnline
+    partial class BancoItau : IBancoOnlineRest, IConsultaRegistroOnline, IConsultaPagamentoPix
     {
+        /// <summary>
+        /// API Pix do Itaú (pix_recebimentos v2). O caminho cobv/{txid} é o do Bacen; o host não foi confirmado
+        /// na documentação do Itaú nem visto em produção (#1gaepaw23t1).
+        /// </summary>
+        public string PixUrl { get; set; } = "https://secure.api.itau/pix_recebimentos/v2/";
         public bool Homologacao { get; set; } = true;
         public byte[] PrivateKey { get; set; }
         public Func<HttpLogData, Task>? HttpLoggingCallback { get; set; }
@@ -109,6 +114,27 @@ namespace BoletoNetCore
             if (!result.IsSuccessStatusCode)
                 throw new Exception(Util.HttpErroBanco.Mensagem(result.StatusCode, corpo));
             return ConsultaRegistroLeitura.Itau(corpo);
+        }
+
+        /// <summary>
+        /// GET cobv/{txid} da API Pix com a credencial em uso: quem chama monta o banco com a credencial e o
+        /// certificado Pix da conta (os do boletos_pix). Em homologação não consulta (null).
+        /// </summary>
+        public async Task<PagamentoPix?> ConsultarPagamentoPix(string txid)
+        {
+            if (Homologacao || string.IsNullOrWhiteSpace(txid))
+                return null;
+            var request = new HttpRequestMessage(HttpMethod.Get, PixUrl.TrimEnd('/') + "/cobv/" + Uri.EscapeDataString(txid.Trim()));
+            request.Headers.Add("Authorization", "Bearer " + Token);
+            request.Headers.Add("x-itau-apikey", ChaveApi);
+            request.Headers.Add("x-itau-correlationID", System.Guid.NewGuid().ToString());
+            request.Headers.Add("x-itau-flowID", flowID);
+            request.Headers.Add("Accept", "application/json");
+            var result = await this.SendWithLoggingAsync(this.httpClient, request, "ConsultarPagamentoPix");
+            var corpo = await result.Content.ReadAsStringAsync();
+            if (!result.IsSuccessStatusCode)
+                throw new Exception(Util.HttpErroBanco.Mensagem(result.StatusCode, corpo));
+            return ConsultaRegistroLeitura.PixCobv(corpo);
         }
 
         public async Task<StatusTituloOnline> ConsultarStatus(Boleto boleto)
